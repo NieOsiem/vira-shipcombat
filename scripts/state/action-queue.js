@@ -11,6 +11,7 @@ import {
   writeTokenTransform,
 } from "./token-state.js";
 import {
+  broadcastAttackEffect,
   initializeShipSocket,
   isActiveGM,
   requestRemoteShipOperation,
@@ -489,6 +490,11 @@ function emitCommitted(result, request) {
     globalThis.Hooks?.callAll?.("viraShipCombatOperationCommitted", result, request);
   } catch (error) {
     globalThis.console?.error?.("Vira Ship Combat commit hook failed", error);
+  }
+  try {
+    broadcastAttackEffect(result, request);
+  } catch (error) {
+    globalThis.console?.error?.("Vira Ship Combat attack effect broadcast failed", error);
   }
 }
 

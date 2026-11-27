@@ -136,7 +136,9 @@ export async function writeTokenTransform(document, transform) {
     if (value !== undefined) setProperty(update, path, cloneDocumentData(value));
   }
   if (!Object.keys(update).length) return document;
-  return document.update(update, { viraShipCombatInternal: true });
+  // Ship rules already resolved collisions; Foundry's API movement constraint can silently
+  // discard the destination (and return no updated documents) when it checks the path again.
+  return document.update(update, { viraShipCombatInternal: true, isPaste: true });
 }
 
 /**

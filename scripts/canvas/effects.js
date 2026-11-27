@@ -1047,6 +1047,10 @@ export function playAttackEffects(fullResult, request) {
 
   const shooterInfo = resolveTokenInfo(sourceUuid);
   const targetInfo = resolveTokenInfo(targetUuid);
+  if (!globalThis.game?.user?.isGM && (
+    !shooterInfo?.token?.renderable || !targetInfo?.token?.renderable ||
+    shooterInfo.token.document?.hidden || targetInfo.token.document?.hidden
+  )) return;
   const fromCenter = shooterInfo?.center ?? resolveTokenPosition(sourceUuid);
   const toCenter = targetInfo?.center ?? resolveTokenPosition(targetUuid);
   if (!fromCenter || !toCenter) return;

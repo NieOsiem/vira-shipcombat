@@ -913,6 +913,9 @@ export function installShipComponent(actor, mountId, sourceItem) {
     const freshId = itemId(fresh);
     const hull = clone(beforeHull);
     setMountReference(hull, mountId, freshId);
+    if (mount.kind === "hardpoint" && !hull.weaponPriority.includes(mountId)) {
+      hull.weaponPriority.push(mountId);
+    }
 
     try {
       const effective = candidateConfig(

@@ -1127,5 +1127,22 @@ export function registerCanvasIntegration() {
     redraw();
     playAttackEffects(fullResult, request);
   });
+  registerHook("viraShipCombatAttackEffect", (effect) => {
+    playAttackEffects(
+      { publicEvents: [{
+        type: "attack",
+        detail: {
+          roll: { hit: effect.hit, critical: effect.critical },
+          damage: { sector: effect.sector },
+        },
+      }] },
+      {
+        type: "attack",
+        sourceUuid: effect.sourceUuid,
+        targetUuids: [effect.targetUuid],
+        payload: { weaponId: effect.weaponId, barrageRounds: effect.barrageRounds },
+      },
+    );
+  });
   if (globalThis.canvas?.ready) createContainer();
 }

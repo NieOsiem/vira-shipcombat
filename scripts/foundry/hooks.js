@@ -111,7 +111,11 @@ function installShipInitiative() {
 }
 
 function isShipToken(token) {
-  return token?.actor?.type === SHIP_TYPE;
+  if (!token) return false;
+  if (token.isLazyDelta) {
+    return (token.baseActor?.type ?? token._source?.delta?.type) === SHIP_TYPE;
+  }
+  return token.actor?.type === SHIP_TYPE;
 }
 
 function clone(value) {
@@ -895,7 +899,9 @@ function liveTokenUuids() {
 /** Whether a deleted document was a ship token; a synthetic copy keeps its type only in its delta. */
 function deletedTokenIsShip(token) {
   if (isShipToken(token)) return true;
-  const delta = token?.delta ?? token?._source?.delta ?? null;
+  const delta = token?.isLazyDelta
+    ? token._source?.delta ?? null
+    : (token?.delta ?? token?._source?.delta ?? null);
   return delta?.type === SHIP_TYPE;
 }
 

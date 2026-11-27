@@ -1483,6 +1483,48 @@ describe("multi-ship replacement scope and event privacy", () => {
     expect(result).toEqual(before);
   });
 
+  test("public repair cards show the committed d20 and full check against the DC", async () => {
+    for (const { roll, modifier, expected } of [
+      { roll: 14, modifier: 0, expected: "d20 14 + Engineering 5 + 0 = 19 vs DC 20. Repair check failed; condition unchanged." },
+      { roll: 16, modifier: -1, expected: "d20 16 + Engineering 5 - 1 = 20 vs DC 20. Repair succeeded: critical → major." },
+    ]) {
+      const source = ship(SOURCE);
+      source.state.conditions["fire:fore"] = {
+        kind: "hazard",
+        conditionId: "fire",
+        severity: "critical",
+        clock: 2,
+      };
+      const result = executeShipOperation(
+        request("repair", SOURCE, [], {
+          operatorId: DAMAGE_CONTROL,
+          conditionId: "fire:fore",
+          modifier,
+        }),
+        context([[SOURCE, source]], { rollD20: () => roll }),
+      );
+
+      await withChat(async () => {
+        const { publicMessages } = await publishOperationEvents(result);
+        expect(publicMessages).toHaveLength(1);
+        expect(publicMessages[0].whisper).toBeUndefined();
+        expect(publicMessages[0].content).toContain(expected);
+      });
+    }
+
+    const source = ship(SOURCE);
+    source.state.hull = 20;
+    const result = executeShipOperation(
+      request("hullRepair", SOURCE, [], { operatorId: DAMAGE_CONTROL, modifier: 3 }),
+      context([[SOURCE, source]], { rollD20: () => 8 }),
+    );
+    await withChat(async () => {
+      const { publicMessages } = await publishOperationEvents(result);
+      expect(publicMessages).toHaveLength(1);
+      expect(publicMessages[0].content).toContain("d20 8 + Engineering 5 + 3 = 16 vs DC 16. Restored 1 hull; hull now 21.");
+    });
+  });
+
   test("ship collisions keep damage notices while replacing both participants", async () => {
     const source = ship(SOURCE);
     const target = ship(TARGET_A);

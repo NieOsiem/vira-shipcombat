@@ -23,7 +23,7 @@ globalThis.game = shell;
  * The transport is exercised through a private module instance: Bun shares one registry across test
  * files, and another file may already have registered the shared instance's listener elsewhere.
  */
-const { initializeShipSocket, requestRemoteShipOperation } = await import(`${import.meta.dir}/../scripts/socket.js?socket-contract`);
+const { broadcastAttackEffect, initializeShipSocket, requestRemoteShipOperation } = await import(`${import.meta.dir}/../scripts/socket.js?socket-contract`);
 const { submitShipOperation } = await import(`${import.meta.dir}/../scripts/state/action-queue.js?socket-contract`);
 
 let currentHandler = null;
@@ -76,6 +76,59 @@ describe("ship operation transport identity", () => {
     expect(emitted).toHaveLength(1);
     expect(emitted[0].envelope.recipientId).toBe(PLAYER.id);
     expect(emitted[0].envelope.response).toEqual({ ok: true, id: "req-3" });
+  });
+});
+
+describe("attack effect delivery", () => {
+  test("only a committed player-facing attack broadcasts its public visual outcome", async () => {
+    const previousResolver = globalThis.fromUuidSync;
+    const previousHooks = globalThis.Hooks;
+    const seen = [];
+    globalThis.fromUuidSync = (uuid) => ({
+      actor: {
+        testUserPermission(user) { return uuid === "Scene.test.Token.player" && user.id === PLAYER.id; },
+      },
+    });
+    globalThis.Hooks = { callAll(name, effect) { seen.push({ name, effect }); } };
+    const request = {
+      type: "attack", sourceUuid: "Scene.test.Token.player",
+      targetUuids: ["Scene.test.Token.enemy"],
+      payload: { weaponId: "gun", barrageRounds: 4, secret: "not public" },
+    };
+    const result = {
+      gmEvents: [{ secret: "not public" }],
+      publicEvents: [{ type: "attack", detail: {
+        roll: { hit: true, critical: false, natural: 19 },
+        damage: { sector: "fore", hiddenDamage: 42 },
+      } }],
+    };
+    try {
+      broadcastAttackEffect(result, request);
+      expect(emitted).toHaveLength(1);
+      const packet = emitted[0].envelope;
+      expect(packet.kind).toBe("attackEffect");
+      expect(packet.effect).toEqual({
+        sourceUuid: request.sourceUuid, targetUuid: request.targetUuids[0],
+        weaponId: "gun", barrageRounds: 4, hit: true, critical: false, sector: "fore",
+      });
+      shell.user = PLAYER;
+      await deliver(packet, PLAYER.id);
+      await deliver({ ...packet, authorityId: PLAYER.id }, GM.id);
+      expect(seen).toEqual([]);
+      await deliver(packet, GM.id);
+      expect(seen).toEqual([{ name: "viraShipCombatAttackEffect", effect: packet.effect }]);
+      emitted.length = 0;
+      shell.user = GM;
+      globalThis.fromUuidSync = () => ({ actor: { testUserPermission: () => false } });
+      broadcastAttackEffect(result, request);
+      expect(emitted).toEqual([]);
+    } finally {
+      shell.user = GM;
+      if (previousResolver === undefined) delete globalThis.fromUuidSync;
+      else globalThis.fromUuidSync = previousResolver;
+      if (previousHooks === undefined) delete globalThis.Hooks;
+      else globalThis.Hooks = previousHooks;
+    }
   });
 });
 

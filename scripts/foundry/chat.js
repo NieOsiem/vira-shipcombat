@@ -265,6 +265,13 @@ function renderAttackCard(event) {
   }${tags ? `<div class="vsa-tags">${tags}</div>` : ""}</section>`;
 }
 
+function repairCheckSummary(check) {
+  if (!check) return "";
+  if (check.roll == null) return `Total ${check.total} vs DC ${check.dc}. `;
+  const sign = check.modifier < 0 ? "-" : "+";
+  return `d20 ${check.roll} + Engineering ${check.rating} ${sign} ${Math.abs(check.modifier)} = ${check.total} vs DC ${check.dc}. `;
+}
+
 /** Only deliberate player-facing summaries belong in chat; full events remain in the audit log. */
 function eventPresentation(event) {
   if (typeof event === "string") return { title: "Ship event", message: event };
@@ -295,9 +302,19 @@ function eventPresentation(event) {
       break;
     }
     case "cancelReload": title = "Weapon reload"; message = "Reload canceled."; break;
-    case "repair": title = "Damage control"; message = detail.check?.success ? `Repair succeeded: ${detail.change.before} → ${detail.change.after}.` : "Repair check failed; condition unchanged."; break;
+    case "repair": {
+      title = "Damage control";
+      const outcome = detail.check?.success
+        ? `Repair succeeded: ${detail.change.before} → ${detail.change.after}.`
+        : "Repair check failed; condition unchanged.";
+      message = `${repairCheckSummary(detail.check)}${outcome}`;
+      break;
+    }
     case "recoveryWork": title = "Subsystem recovery"; message = detail.complete ? "Subsystem recovery complete." : `Recovery progress: ${detail.current} of ${detail.required} work.`; break;
-    case "hullRepair": title = "Hull repair"; message = `Restored ${detail.repaired} hull; hull now ${detail.hull}.`; break;
+    case "hullRepair":
+      title = "Hull repair";
+      message = `${repairCheckSummary(detail.check)}Restored ${detail.repaired} hull; hull now ${detail.hull}.`;
+      break;
     case "cooling": title = "Active cooling"; message = `Removed ${detail.removed} heat; heat now ${detail.heat}.`; break;
     case "vent": title = "Emergency vent"; message = `Removed ${detail.removed} heat; heat now ${detail.heat}.`; break;
     case "contributeWork": title = "Work"; message = detail.complete ? "Work job complete." : `Work progress: ${detail.current} of ${detail.required} work.`; break;

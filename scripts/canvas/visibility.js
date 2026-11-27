@@ -12,6 +12,10 @@ function isShipActor(actor) {
 }
 
 function isShipToken(token) {
+  const doc = token?.document ?? token;
+  if (doc?.isLazyDelta && (doc.baseActor?.type ?? doc._source?.delta?.type) !== SHIP_TYPE) {
+    return false;
+  }
   return isShipActor(token?.actor ?? token?.document?.actor);
 }
 

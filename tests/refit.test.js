@@ -16,7 +16,10 @@ import {
   PEREGRINUS_HULL_CONFIG,
 } from "../scripts/data/peregrinus.js";
 import { PEREGRINUS_DEFAULT_COMPONENT_SOURCES } from "../scripts/data/peregrinus-components.js";
-import { createDefaultShipData } from "../scripts/model/defaults.js";
+import { createDefaultShipData, createInitialState } from "../scripts/model/defaults.js";
+import { BLACK_MARKET_HELLFIRE_SOURCE } from "../scripts/data/black-market-components.js";
+import { BLANK_FAST_HULL_CONFIG } from "../world-data/hulls/blank-fast.js";
+import { materializeShipConfig } from "../scripts/model/equipment.js";
 import * as refit from "../scripts/foundry/refit.js";
 import { registerShipHooks } from "../scripts/foundry/hooks.js";
 import { getPowerState } from "../scripts/rules/power.js";
@@ -260,6 +263,23 @@ describe("refit API", () => {
     await expect(refit.installShipComponent(actor, hardpointId, specialWeapon))
       .rejects.toMatchObject({ code: "UNSUPPORTED_SPECIAL_WEAPON" });
     expect(actor.events).toEqual([]);
+  });
+
+  test("mounts Hellfire on both initially empty Blank Fast hardpoints in installation order", async () => {
+    actor.system.shipCombat.config = clone(BLANK_FAST_HULL_CONFIG);
+    actor.system.shipCombat.state = createInitialState(materializeShipConfig(BLANK_FAST_HULL_CONFIG, []));
+    actor.items.clear();
+    const [fore, dorsal] = actor.system.shipCombat.config.hardpoints;
+
+    const first = await refit.installShipComponent(actor, fore.id, BLACK_MARKET_HELLFIRE_SOURCE);
+    expect(actor.system.shipCombat.config.weaponPriority).toEqual([fore.id]);
+    expect(actor.system.shipCombat.state.weaponPriority).toEqual([first.id]);
+
+    const second = await refit.installShipComponent(actor, dorsal.id, BLACK_MARKET_HELLFIRE_SOURCE);
+    expect(actor.system.shipCombat.config.weaponPriority).toEqual([fore.id, dorsal.id]);
+    expect(actor.system.shipCombat.state.weaponPriority).toEqual([first.id, second.id]);
+    expect(actor.system.shipCombat.config.hardpoints.map((mount) => mount.weaponId))
+      .toEqual([first.id, second.id]);
   });
 
   test("installs a fresh copy, resets only replaced-component state, and bumps once", async () => {

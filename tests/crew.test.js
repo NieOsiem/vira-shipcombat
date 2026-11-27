@@ -244,6 +244,18 @@ describe("ship console operator defaults", () => {
     // Holding defense leaves the power console's own picker alone.
     expect(held.defaults.power).toBe(unheld.defaults.power);
   });
+
+  test("a player viewer with an assigned operator holding helm defaults helm to their operator", () => {
+    const config = structuredClone(CANADENSIS_CONFIG);
+    const state = createInitialState(config);
+    const pilot = state.roster.command[0].operatorId;
+    config.operators[0].userId = "user-1";
+    state.controls.helm = { operatorId: pilot, operationId: "takeControl" };
+
+    const playerView = buildShipConsoleView(config, state, { operatorUserId: "user-1" });
+    expect(playerView.helmHeld).toBe(true);
+    expect(playerView.defaults.helm).toBe(pilot);
+  });
 });
 
 describe("crew qualification feature persistence and sync", () => {

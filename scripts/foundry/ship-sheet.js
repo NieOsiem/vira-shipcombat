@@ -177,11 +177,14 @@ function truthyFormValue(value) {
  * @returns {HTMLSelectElement|null}
  */
 function consoleOperator(panel, form) {
-  const own = form?.querySelector?.("[data-page-operator], select[name='operatorId']");
-  if (own) return own;
   const key = form?.dataset?.console;
-  if (key) return panel?.querySelector(`[data-page-operator='${key}']`) ?? null;
-  return panel?.querySelector("[data-page-operator], select[name='operatorId']") ?? null;
+  if (key) {
+    const keyed = panel?.querySelector(`[data-page-operator='${key}']`);
+    if (keyed) return keyed;
+  }
+  const own = form?.querySelector?.("[data-page-operator], [name='operatorId']");
+  if (own) return own;
+  return panel?.querySelector("[data-page-operator], [name='operatorId']") ?? null;
 }
 
 function holdsConsoleControl(state, control, panel, form) {
@@ -2406,13 +2409,20 @@ class ShipConsole extends HandlebarsApplicationMixin(ActorSheetV2) {
         input.value = String(numeric(draft.values[name]));
       }
       input.disabled = !token || max - min <= 0 || !this.#canAct;
+      const axisLabel = name === "forward"
+        ? "Main thrust: retro to forward"
+        : name === "lateral"
+        ? "Lateral thrust: port to starboard"
+        : name === "rotation"
+        ? "Heading rotation"
+        : "Inertial pivot";
       input.title = !token
         ? "Place this ship on the active Scene to maneuver."
         : !this.#canAct
         ? denial
         : max - min <= 0
         ? emptyReason(name)
-        : "Full capability range; insufficient remaining budget rejects the maneuver.";
+        : axisLabel;
       const zeroPos = `${max > min ? -min / (max - min) * 100 : 50}%`;
       input.style.setProperty("--zero-position", zeroPos);
       input.closest(".ship-helm-slider-track")?.style.setProperty("--zero-position", zeroPos);
@@ -2528,7 +2538,8 @@ class ShipConsole extends HandlebarsApplicationMixin(ActorSheetV2) {
     });
 
     const panel = html.querySelector("[data-tab-panel='helm']");
-    const operator = form.elements.namedItem("operatorId");
+    const operator = panel?.querySelector("[data-page-operator='helm']") ??
+      form.elements.namedItem("operatorId");
     const hiddenOperator = form.querySelector("input[name='operatorId'][type='hidden']");
     const holder = typeof state.controls?.helm === "string"
       ? state.controls.helm

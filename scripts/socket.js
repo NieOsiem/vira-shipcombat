@@ -51,9 +51,49 @@ function deserializeUnexpected(value) {
   if (value?.stack) error.remoteStack = value.stack;
   return error;
 }
+function playerFacing(uuid) {
+  const doc = globalThis.fromUuidSync?.(uuid);
+  const actor = doc?.actor ?? doc;
+  const observer = globalThis.CONST?.DOCUMENT_OWNERSHIP_LEVELS?.OBSERVER ?? 2;
+  return typeof actor?.testUserPermission === "function" &&
+    [...(globalThis.game?.users?.values?.() ?? [])].some((user) =>
+      user.active && !user.isGM && actor.testUserPermission(user, observer)
+    );
+}
+
+/** Broadcast only the public attack outcome and visual inputs, never the authority result or request payload. */
+export function broadcastAttackEffect(result, request) {
+  if (!isActiveGM() || request?.type !== "attack") return;
+  const detail = result?.publicEvents?.find((event) => event.type === "attack")?.detail;
+  const targetUuid = request.targetUuids?.[0];
+  if (!detail || !request.sourceUuid || !targetUuid) return;
+  if (!playerFacing(request.sourceUuid) && !playerFacing(targetUuid)) return;
+  emit({
+    moduleId: MODULE_ID,
+    kind: "attackEffect",
+    authorityId: globalThis.game.user.id,
+    effect: {
+      sourceUuid: request.sourceUuid,
+      targetUuid,
+      weaponId: request.payload?.weaponId,
+      barrageRounds: request.payload?.barrageRounds,
+      hit: detail.roll?.hit === true,
+      critical: detail.roll?.critical === true,
+      sector: detail.damage?.sector,
+    },
+  });
+}
 
 async function receive(envelope, senderUserId) {
   if (!envelope || envelope.moduleId !== MODULE_ID) return;
+  if (envelope.kind === "attackEffect") {
+    if (String(senderUserId) !== String(getActiveGM()?.id) ||
+      envelope.authorityId !== senderUserId || isActiveGM()) return;
+    const effect = envelope.effect;
+    if (typeof effect?.sourceUuid !== "string" || typeof effect?.targetUuid !== "string") return;
+    globalThis.Hooks?.callAll?.("viraShipCombatAttackEffect", effect);
+    return;
+  }
   if (envelope.kind === "request") {
     if (!isActiveGM() || !requestHandler) return;
     // Foundry hands the listener the authenticated sender; the envelope is client-supplied JSON.
