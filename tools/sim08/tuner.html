@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vira 0.8 movement tuner</title>
+<style>
+  :root {
+    --ink: #1f2328; --muted: #59636e; --line: #d8dee4; --soft: #f6f8fa;
+    --this: #2563eb; --uturn: #ea580c; --base: #8c959f; --ok: #1a7f37; --warn: #9a6700;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, sans-serif; color: var(--ink); background: #fff; }
+  header { padding: 16px 24px 8px; border-bottom: 1px solid var(--line); }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  header p { margin: 0; color: var(--muted); }
+  .layout { display: grid; grid-template-columns: 330px 1fr; gap: 24px; padding: 16px 24px 32px; align-items: start; }
+  aside { position: sticky; top: 12px; display: grid; gap: 10px; }
+  .row { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; }
+  .row label { font-weight: 600; }
+  .row output { font-variant-numeric: tabular-nums; color: var(--muted); }
+  .row input[type=range] { grid-column: 1 / -1; width: 100%; }
+  .row small { grid-column: 1 / -1; color: var(--muted); }
+  select { width: 100%; padding: 4px; font: inherit; }
+  .derived { background: var(--soft); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font-variant-numeric: tabular-nums; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .chip { border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; }
+  .chip.ok { color: var(--ok); border-color: #a7d7b4; }
+  .chip.warn { color: var(--warn); border-color: #e6c870; }
+  table { border-collapse: collapse; width: 100%; max-width: 820px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 5px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  td.num { text-align: right; white-space: nowrap; }
+  tr.group td { background: var(--soft); font-weight: 600; }
+  figure { margin: 20px 0 0; max-width: 820px; }
+  svg { width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+  figcaption { color: var(--muted); margin-top: 6px; }
+  .key { display: inline-block; width: 18px; height: 0; border-top: 3px solid; vertical-align: middle; margin: 0 4px 0 12px; }
+  pre { background: var(--soft); border: 1px solid var(--line); border-radius: 6px; padding: 8px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; margin: 0; }
+  button { font: inherit; padding: 4px 10px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Draft 0.8 movement tuner</h1>
+  <p>DesignPlan0.8.md §3. Units: HL = one Medium hull length (5 scene units); speeds and Δv in HL per turn. Same model as <code>run.mjs</code>.</p>
+</header>
+<div class="layout">
+  <aside>
+    <div class="row"><label for="preset">Start from</label><span></span><select id="preset" style="grid-column: 1 / -1"></select></div>
+    <div id="sliders"></div>
+    <div class="derived" id="derived"></div>
+    <div class="row"><label for="baseline">Compare with</label><span></span><select id="baseline" style="grid-column: 1 / -1"></select></div>
+    <div class="row"><label>Hull spec</label><button id="copy" type="button">Copy</button><pre id="spec" style="grid-column: 1 / -1"></pre></div>
+  </aside>
+  <main>
+    <div class="chips" id="chips"></div>
+    <table>
+      <thead><tr><th>Metric</th><th class="num">This hull</th><th class="num" id="baseHead">Baseline</th></tr></thead>
+      <tbody id="metrics"></tbody>
+    </table>
+    <figure>
+      <svg id="plot" role="img" aria-label="Trajectories"></svg>
+      <figcaption>
+        Start at the black dot heading right at Vmax. Grid = 1 HL.
+        <span class="key" style="border-color: var(--this)"></span>this hull, 3 turns nose 90° off course (turning at the cap)
+        <span class="key" style="border-color: var(--uturn); border-top-style: dashed"></span>this hull, fastest U-turn
+        <span class="key" style="border-color: var(--base)"></span>baseline, same turn
+        · Circles mark the end of each turn (hull size), with a tick for facing.
+      </figcaption>
+    </figure>
+  </main>
+</div>
+<script type="module">
+import { hullV08, summarize } from "./model.mjs";
+import { CANDIDATES, LEGACY } from "./hulls.mjs";
+
+const SLIDERS = [
+  { key: "vmax", label: "Vmax", unit: "HL/turn", min: 1, max: 8, step: 0.1, digits: 1 },
+  { key: "k", label: "Agility k = main / Vmax", unit: "", min: 0.2, max: 1.6, step: 0.01, digits: 2, hint: "time to Vmax = 1/k turns" },
+  { key: "reverseShare", label: "Reverse thrust", unit: "× main", min: 0.3, max: 1, step: 0.05, digits: 2 },
+  { key: "lateralShare", label: "Lateral thrust", unit: "× main", min: 0.1, max: 0.7, step: 0.01, digits: 2 },
+  { key: "rotation", label: "Rotation at full output", unit: "°/turn", min: 60, max: 540, step: 5, digits: 0 },
+  { key: "size", label: "Hull size", unit: "HL", min: 0.5, max: 2, step: 0.25, digits: 2 },
+  { key: "abCap", label: "Afterburner cap", unit: "× Vmax", min: 1, max: 2, step: 0.05, digits: 2 },
+  { key: "abThrust", label: "Afterburner thrust", unit: "× main", min: 1, max: 2, step: 0.05, digits: 2 },
+];
+const FIELDS = SLIDERS.map((s) => s.key);
+const specOf = (hull) => Object.fromEntries([...FIELDS, "hardEvasion"].map((key) => [key, hull[key]]));
+
+const presetSelect = document.getElementById("preset");
+const baselineSelect = document.getElementById("baseline");
+CANDIDATES.forEach((hull, i) => presetSelect.add(new Option(hull.label, i)));
+[...LEGACY, ...CANDIDATES].forEach((hull, i) => baselineSelect.add(new Option(hull.label, i)));
+const BASELINES = [...LEGACY, ...CANDIDATES];
+
+const sliderHost = document.getElementById("sliders");
+const inputs = {};
+for (const s of SLIDERS) {
+  const row = document.createElement("div");
+  row.className = "row";
+  row.innerHTML = `<label for="${s.key}">${s.label}</label><output id="${s.key}-out"></output><input type="range" id="${s.key}" min="${s.min}" max="${s.max}" step="${s.step}">${s.hint ? `<small>${s.hint}</small>` : ""}`;
+  sliderHost.append(row);
+  inputs[s.key] = row.querySelector("input");
+}
+const evasionRow = document.createElement("div");
+evasionRow.className = "row";
+evasionRow.innerHTML = `<label for="hardEvasion">Hard Evasion hull</label><input type="checkbox" id="hardEvasion">`;
+sliderHost.append(evasionRow);
+inputs.hardEvasion = evasionRow.querySelector("input");
+
+function load(spec) {
+  for (const s of SLIDERS) inputs[s.key].value = spec[s.key];
+  inputs.hardEvasion.checked = Boolean(spec.hardEvasion);
+}
+
+function current() {
+  const spec = Object.fromEntries(SLIDERS.map((s) => [s.key, Number(inputs[s.key].value)]));
+  spec.hardEvasion = inputs.hardEvasion.checked;
+  return hullV08({ id: "tuned", label: "Tuned hull", ...spec });
+}
+
+const fromHash = new URLSearchParams(location.hash.slice(1));
+load(specOf(CANDIDATES[0]));
+if (fromHash.size) {
+  for (const s of SLIDERS) if (fromHash.has(s.key)) inputs[s.key].value = fromHash.get(s.key);
+  inputs.hardEvasion.checked = fromHash.get("hardEvasion") === "true";
+  if (fromHash.has("baseline")) baselineSelect.value = fromHash.get("baseline");
+}
+
+const fmt = (v, d = 2) => (v == null ? "—" : Number(v).toFixed(d));
+const degf = (v) => (v == null ? "—" : `${Math.round(v)}°`);
+
+function render() {
+  const hull = current();
+  const base = BASELINES[Number(baselineSelect.value)];
+  for (const s of SLIDERS) document.getElementById(`${s.key}-out`).textContent = `${fmt(hull[s.key], s.digits)} ${s.unit}`.trim();
+  document.getElementById("derived").innerHTML =
+    `Main <b>${fmt(hull.main)}</b> · Reverse <b>${fmt(hull.reverse)}</b> · Lateral <b>${fmt(hull.lateral)}</b> HL/turn²<br>` +
+    `Flip (180°) costs <b>${fmt(180 / hull.rotation)}</b> of a turn · turn radius at cap ≈ <b>${fmt(hull.vmax / hull.k, 1)}</b> HL`;
+  const spec = specOf(hull);
+  document.getElementById("spec").textContent = JSON.stringify(spec);
+  history.replaceState(null, "", `#${new URLSearchParams({ ...spec, baseline: baselineSelect.value })}`);
+
+  const a = summarize(hull);
+  const b = summarize(base);
+  document.getElementById("baseHead").textContent = base.label;
+
+  const chips = [
+    [a.bestBrake.time <= 2 + 1e-9, `Stop from Vmax ${fmt(a.bestBrake.time)} turns (target ≤ 2)`],
+    [a.accel >= 1.25 - 1e-9, `0 → Vmax ${fmt(a.accel)} turns (non-fighter floor 1.25)`],
+    [a.turnCap2 >= b.turnCap2 - 1e-9, `Steady turn at cap ${degf(a.turnCap2)} vs baseline ${degf(b.turnCap2)}`],
+    [!a.flip.evasion, a.flip.evasion ? `A flip still leaves +${a.flip.evasion} AC evasion` : "A flip costs all evasion"],
+  ];
+  document.getElementById("chips").innerHTML = chips.map(([ok, text]) => `<span class="chip ${ok ? "ok" : "warn"}">${ok ? "✓" : "!"} ${text}</span>`).join("");
+
+  const rows = [
+    ["Rotation"],
+    ["180° flip: cost → evasion still possible after it", flipText(hull, a), flipText(base, b)],
+    ["Max rotation keeping Standard / Hard Evasion", hull.model === "v08" ? `${Math.round(hull.rotation * 0.8)}° / ${Math.round(hull.rotation * 0.7)}°` : "—", base.model === "v08" ? `${Math.round(base.rotation * 0.8)}° / ${Math.round(base.rotation * 0.7)}°` : "free (separate budget)"],
+    ["Straight line"],
+    ["0 → Vmax (turns)", fmt(a.accel), fmt(b.accel)],
+    ["Brake on reverse drive (turns)", fmt(a.brakeRetro), fmt(b.brakeRetro)],
+    ["Brake by flip & burn (turns)", fmt(a.brakeFlip), fmt(b.brakeFlip)],
+    ["Best brake: method, turns, distance", `${a.bestBrake.method}, ${fmt(a.bestBrake.time)}, ${fmt(a.bestBrake.distance, 1)} HL`, `${b.bestBrake.method}, ${fmt(b.bestBrake.time)}, ${fmt(b.bestBrake.distance, 1)} HL`],
+    ["Course change from Vmax (nose 90° off course, full output)"],
+    ["Turn 1 / 2 / 3", `${degf(a.turnCap1)} / ${degf(a.turnCap2)} / ${degf(a.turnCap3)}`, `${degf(b.turnCap1)} / ${degf(b.turnCap2)} / ${degf(b.turnCap3)}`],
+    ["Turn 1 while keeping Standard Evasion (20% idle)", degf(a.turnEvading1), degf(b.turnEvading1)],
+    ["Turn 1 from ½ Vmax → speed after", `${degf(a.turnSlow1)} → ${fmt(a.turnSlowSpeed, 1)}`, `${degf(b.turnSlow1)} → ${fmt(b.turnSlowSpeed, 1)}`],
+    ["Turn 1 with Afterburner", degf(a.turnAfterburner1), degf(b.turnAfterburner1)],
+    ["U-turn (from Vmax until heading back at ½ Vmax)"],
+    ["Fastest method", a.uTurn.method, b.uTurn.method],
+    ["Turns / depth past start / width", `${fmt(a.uTurn.time)} / ${fmt(a.uTurn.depth, 1)} / ${fmt(a.uTurn.width, 1)} HL`, `${fmt(b.uTurn.time)} / ${fmt(b.uTurn.depth, 1)} / ${fmt(b.uTurn.width, 1)} HL`],
+    ["Afterburner"],
+    ["Extra distance in one turn from Vmax", `${fmt(a.afterburnerDash)} HL`, b.afterburnerDash == null ? "—" : `${fmt(b.afterburnerDash)} HL`],
+    ["Flip & burn brake with Afterburner (turns)", fmt(a.afterburnerBrake), fmt(b.afterburnerBrake)],
+  ];
+  document.getElementById("metrics").innerHTML = rows
+    .map((r) => (r.length === 1 ? `<tr class="group"><td colspan="3">${r[0]}</td></tr>` : `<tr><td>${r[0]}</td><td class="num">${r[1]}</td><td class="num">${r[2]}</td></tr>`))
+    .join("");
+
+  drawPlot(hull, a, base, b);
+}
+
+function flipText(hull, s) {
+  if (hull.model !== "v08") return `free, ${fmt(s.flip.turns, 1)} turns at ${hull.rotation}°/turn`;
+  return `${fmt(s.flip.share)} of a turn → ${s.flip.evasion ? `+${s.flip.evasion} AC` : "no evasion"}`;
+}
+
+function drawPlot(hull, a, base, b) {
+  const layers = [
+    { path: b.capTurn.path, turns: b.capTurn.turns, size: base.size, color: "var(--base)", dash: "" },
+    { path: a.uTurn.path, turns: a.uTurn.turns, size: hull.size, color: "var(--uturn)", dash: "6 4" },
+    { path: a.capTurn.path, turns: a.capTurn.turns, size: hull.size, color: "var(--this)", dash: "" },
+  ];
+  const xs = layers.flatMap((l) => l.path.map((p) => p.x));
+  const ys = layers.flatMap((l) => l.path.map((p) => p.y));
+  const pad = 2;
+  let minX = Math.floor(Math.min(0, ...xs) - pad), maxX = Math.ceil(Math.max(...xs) + pad);
+  let minY = Math.floor(Math.min(0, ...ys) - pad), maxY = Math.ceil(Math.max(...ys) + pad);
+  if (maxX - minX < 16) maxX = minX + 16;
+  if (maxY - minY < 10) maxY = minY + 10;
+  const W = maxX - minX, H = maxY - minY;
+  const sy = (y) => maxY - y + minY; // flip so +y (left turn) is up
+  const parts = [];
+  for (let x = minX; x <= maxX; x += 1) parts.push(`<line x1="${x}" y1="${minY}" x2="${x}" y2="${maxY}" stroke="${x % 5 ? "#f0f2f4" : "#d8dee4"}" stroke-width="0.04"/>`);
+  for (let y = minY; y <= maxY; y += 1) parts.push(`<line x1="${minX}" y1="${sy(y)}" x2="${maxX}" y2="${sy(y)}" stroke="${y % 5 ? "#f0f2f4" : "#d8dee4"}" stroke-width="0.04"/>`);
+  for (let x = Math.ceil(minX / 5) * 5; x <= maxX; x += 5) parts.push(`<text x="${x + 0.15}" y="${maxY - 0.25}" font-size="0.4" fill="#8c959f">${x}</text>`);
+  for (const layer of layers) {
+    const d = layer.path.filter((_, i) => i % 3 === 0 || i === layer.path.length - 1).map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(3)},${sy(p.y).toFixed(3)}`).join(" ");
+    parts.push(`<path d="${d}" fill="none" stroke="${layer.color}" stroke-width="0.12" stroke-dasharray="${layer.dash ? layer.dash.split(" ").map((n) => n / 20).join(" ") : ""}" stroke-linecap="round"/>`);
+    for (const turn of layer.turns) {
+      const p = turn.end;
+      const tipX = p.x + Math.cos(p.facing) * layer.size * 0.8;
+      const tipY = p.y + Math.sin(p.facing) * layer.size * 0.8;
+      parts.push(`<circle cx="${p.x}" cy="${sy(p.y)}" r="${layer.size / 2}" fill="${layer.color}" fill-opacity="0.18" stroke="${layer.color}" stroke-width="0.06"/>`);
+      parts.push(`<line x1="${p.x}" y1="${sy(p.y)}" x2="${tipX}" y2="${sy(tipY)}" stroke="#1f2328" stroke-width="0.08"/>`);
+    }
+  }
+  parts.push(`<circle cx="0" cy="${sy(0)}" r="0.18" fill="#1f2328"/>`);
+  const svg = document.getElementById("plot");
+  svg.setAttribute("viewBox", `${minX} ${minY} ${W} ${H}`);
+  svg.innerHTML = parts.join("");
+}
+
+presetSelect.addEventListener("change", () => { load(specOf(CANDIDATES[Number(presetSelect.value)])); render(); });
+baselineSelect.addEventListener("change", render);
+for (const input of Object.values(inputs)) input.addEventListener("input", render);
+document.getElementById("copy").addEventListener("click", () => navigator.clipboard?.writeText(document.getElementById("spec").textContent));
+render();
+</script>
+</body>
+</html>
