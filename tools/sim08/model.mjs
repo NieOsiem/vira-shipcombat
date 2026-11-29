@@ -2,7 +2,7 @@
  * Draft 0.8 movement model (DesignPlan0.8.md §3.2–3.5) plus a 0.7 approximation for baselines.
  * Pure ES module with no imports, so the same file runs under Bun and in a browser page.
  *
- * Units: HL (one Medium hull length = 5 scene units) for distance, HL/turn for speed and Δv,
+ * Units: HL (one Medium hull length = one grid square = one engine distance unit) for distance, HL/turn for speed and Δv,
  * degrees/turn for rotation and pivot rates, turns for time. Angles in state are radians,
  * measured counter-clockwise from +x.
  *
@@ -45,7 +45,7 @@ export function hullV08(spec) {
   };
 }
 
-/** 0.7 hull, already converted to HL: { vmax (Safe Velocity), main, reverse, lateral, rotation, pivot }. */
+/** 0.7 hull in HL (= engine DU, unconverted): { vmax (Safe Velocity), main, reverse, lateral, rotation, pivot }. */
 export function hullV07(spec) {
   return { model: "v07", size: 1, pivot: 0, hardEvasion: false, ...spec, k: spec.main / spec.vmax };
 }
@@ -416,14 +416,15 @@ export function orbitRate(hull, radius, budget = 1) {
 
 /**
  * Working relative-motion bands (DesignPlan0.8.md §2), in HL/turn of effective motion:
- * upper edges for 0 / −2 / −4 / −6; anything faster is −8. Edges are 30/45/60/75% of fighter Vmax 5.
+ * upper edges for 0 / −2 / −4 / −6; anything faster is −8. Edges ≈ 30/45/60/75% of fighter Vmax 7,
+ * rounded to 0.25 so every reference example keeps its penalty.
  * The 0.7 formula is kept: (transverse + 0.25 · radial) × projectile multiplier (0.7 §9.3).
  */
 export const RELATIVE_MOTION_BANDS = [
-  [1.5, 0],
-  [2.25, -2],
-  [3.0, -4],
-  [3.75, -6],
+  [2, 0],
+  [3.25, -2],
+  [4.25, -4],
+  [5.25, -6],
 ];
 export const PROJECTILE_MULTIPLIERS = { instant: 0.5, fast: 0.75, medium: 1, slow: 1.25, verySlow: 1.5 };
 

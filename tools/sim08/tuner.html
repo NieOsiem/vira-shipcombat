@@ -43,7 +43,7 @@
 <body>
 <header>
   <h1>Draft 0.8 movement tuner</h1>
-  <p>DesignPlan0.8.md §3. Units: HL = one Medium hull length (5 scene units); speeds and Δv in HL per turn. Same model as <code>run.mjs</code>.</p>
+  <p>DesignPlan0.8.md §3. Units: HL = one Medium hull length = one grid square (the engine's distance unit); speeds and Δv in HL per turn. Same model as <code>run.mjs</code>.</p>
 </header>
 <div class="layout">
   <aside>
@@ -76,10 +76,10 @@ import { hullV08, summarize } from "./model.mjs";
 import { CANDIDATES, LEGACY } from "./hulls.mjs";
 
 const SLIDERS = [
-  { key: "vmax", label: "Vmax", unit: "HL/turn", min: 1, max: 8, step: 0.1, digits: 1 },
+  { key: "vmax", label: "Vmax", unit: "HL/turn", min: 1, max: 12, step: 0.25, digits: 2 },
   { key: "k", label: "Agility k = main / Vmax", unit: "", min: 0.2, max: 1.6, step: 0.01, digits: 2, hint: "time to Vmax = 1/k turns" },
-  { key: "reverseShare", label: "Reverse thrust", unit: "× main", min: 0.3, max: 1, step: 0.05, digits: 2 },
-  { key: "lateralShare", label: "Lateral thrust", unit: "× main", min: 0.1, max: 0.7, step: 0.01, digits: 2 },
+  { key: "reverseShare", label: "Reverse thrust", unit: "× main", min: 0.3, max: 1, step: 0.005, digits: 3 },
+  { key: "lateralShare", label: "Lateral thrust", unit: "× main", min: 0.1, max: 0.7, step: 0.0025, digits: 4 },
   { key: "rotation", label: "Rotation at full output", unit: "°/turn", min: 60, max: 540, step: 5, digits: 0 },
   { key: "size", label: "Hull size", unit: "HL", min: 0.5, max: 2, step: 0.25, digits: 2 },
   { key: "abCap", label: "Afterburner cap", unit: "× Vmax", min: 1, max: 2, step: 0.05, digits: 2 },

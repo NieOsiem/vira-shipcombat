@@ -53,7 +53,7 @@ function sweepRows() {
   const rows = [];
   for (const k of [0.5, 0.67, 0.8, 1.0]) {
     for (const rotation of [180, 255, 330]) {
-      const hull = hullV08({ id: "sweep", vmax: 3.5, k, reverseShare: 0.7, rotation });
+      const hull = hullV08({ id: "sweep", vmax: 5, k, reverseShare: 0.75, rotation });
       const stop = brake(hull);
       const cap = turnAt(hull, { alpha: 90, turns: 2 });
       const u = bestUTurn(hull).fastest;
@@ -65,7 +65,7 @@ function sweepRows() {
 
 const out = [];
 out.push("# Draft 0.8 movement metrics\n");
-out.push("Units: HL (Medium hull length = 5 scene units), HL/turn, turns. 0.7 rows approximate the shipped rules with their playtest starting power; their Safe Velocity is treated as a cap because overspeed costs Hull.\n");
+out.push("Units: HL (Medium hull length = one grid square = one engine distance unit), HL/turn, turns. 0.7 rows approximate the shipped rules with their playtest starting power; their Safe Velocity is treated as a cap because overspeed costs Hull.\n");
 out.push("## Straight line\n");
 out.push(table(["Hull", "Vmax", "k", "0 → Vmax", "Brake: retro", "Brake: flip & burn", "Best brake (distance)"], straightRows(ALL)));
 out.push("\n## Turning (course change)\n");
@@ -86,28 +86,31 @@ out.push(table(["Hull", "Rotation", "180° flip costs", "Evasion after a flip", 
   const [corvette, fighter] = CANDIDATES;
   out.push("\n## Dogfight geometry: fighter circling the corvette, nose (fixed guns) on it\n");
   out.push("Orbit is thrust-limited: main thrust supplies the centripetal force while rotation follows the orbit. Tracking = share of the corvette's output needed just to keep its nose on the fighter.\n");
-  out.push(table(["Radius", "Fighter orbit, full output", "… keeping Standard Evasion", "Corvette tracking share", "Corvette left for thrust + idle"], [2, 3, 4].map((radius) => {
+  out.push(table(["Radius", "Fighter orbit, full output", "… keeping Standard Evasion", "Corvette tracking share", "Corvette left for thrust + idle"], [3, 4, 5].map((radius) => {
     const omega = orbitRate(fighter, radius);
     const share = omega / (corvette.rotation * DEG);
     return [`${radius} HL`, `${Math.round(omega / DEG)}°/turn`, `${Math.round(orbitRate(fighter, radius, 0.8) / DEG)}°/turn`, `${Math.round(share * 100)}%`, `${Math.round((1 - share) * 100)}%`];
   })));
 }
 {
+  const [corvette, fighter] = CANDIDATES;
+  const orbitRadius = 4;
+  const slowOrbit = orbitRate(fighter, orbitRadius) * orbitRadius;
   const scenarios = [
-    ["Approach / tail chase at fighter Vmax", 0, 5],
-    ["Head-on joust, fighter vs corvette at Vmax", 0, 8.5],
-    ["Fighter circling a corvette at top speed (3 HL)", 1.5, 0],
-    ["Fighter circling a slowed corvette (3 HL)", 3.84, 0],
-    ["Corvette sliding past a stationary target", 3.5, 0],
-    ["Close crossing at fighter Vmax", 5, 0],
+    ["Approach / tail chase at fighter Vmax", 0, fighter.vmax],
+    ["Head-on joust, fighter vs corvette at Vmax", 0, fighter.vmax + corvette.vmax],
+    [`Fighter circling a corvette at top speed (${orbitRadius} HL)`, Math.min(slowOrbit, fighter.vmax - corvette.vmax), 0],
+    [`Fighter circling a slowed corvette (${orbitRadius} HL)`, slowOrbit, 0],
+    ["Corvette sliding past a stationary target", corvette.vmax, 0],
+    ["Close crossing at fighter Vmax", fighter.vmax, 0],
   ];
   const classes = ["instant", "fast", "medium", "slow"];
   out.push("\n## Relative motion (working bands, §2)\n");
-  out.push("Effective motion = (transverse + 0.25 × radial) × projectile multiplier; 0 up to 1.5, −2 to 2.25, −4 to 3.0, −6 to 3.75 HL/turn, then −8. The penalty is symmetric: both ships in an exchange see the same relative motion.\n");
-  out.push(table(["Situation", "Transverse / radial", ...classes.map((c) => c[0].toUpperCase() + c.slice(1))], scenarios.map(([label, transverse, radial]) => [label, `${transverse} / ${radial}`, ...classes.map((projectileClass) => String(relativeMotionPenalty({ transverse, radial, projectileClass }).penalty))])));
+  out.push("Effective motion = (transverse + 0.25 × radial) × projectile multiplier; 0 up to 2, −2 to 3.25, −4 to 4.25, −6 to 5.25 HL/turn, then −8. The penalty is symmetric: both ships in an exchange see the same relative motion.\n");
+  out.push(table(["Situation", "Transverse / radial", ...classes.map((c) => c[0].toUpperCase() + c.slice(1))], scenarios.map(([label, transverse, radial]) => [label, `${Number(transverse.toFixed(2))} / ${radial}`, ...classes.map((projectileClass) => String(relativeMotionPenalty({ transverse, radial, projectileClass }).penalty))])));
 }
 if (args.sweep) {
-  out.push("\n## Corvette sweep (Vmax 3.5, reverse 70% of main)\n");
+  out.push("\n## Corvette sweep (Vmax 5, reverse 75% of main)\n");
   out.push(table(["k", "Rotation", "0 → Vmax", "Brake retro", "Brake flip", "Turn 1 at cap", "Turn 2 at cap", "U-turn", "U-turn depth"], sweepRows()));
 }
 console.log(out.join("\n"));
