@@ -5,7 +5,7 @@
  * Usage: bun tools/sim08/run.mjs [--sweep] [--svg=<file>]
  */
 import { writeFileSync } from "node:fs";
-import { accelerate, bestUTurn, brake, DEG, hullV08, orbitRate, summarize, turnAt } from "./model.mjs";
+import { accelerate, bestUTurn, brake, DEG, hullV08, orbitRate, relativeMotionPenalty, summarize, turnAt } from "./model.mjs";
 import { CANDIDATES, LEGACY } from "./hulls.mjs";
 
 const args = Object.fromEntries(process.argv.slice(2).map((arg) => arg.replace(/^--/, "").split("=")).map(([k, v]) => [k, v ?? true]));
@@ -91,6 +91,20 @@ out.push(table(["Hull", "Rotation", "180° flip costs", "Evasion after a flip", 
     const share = omega / (corvette.rotation * DEG);
     return [`${radius} HL`, `${Math.round(omega / DEG)}°/turn`, `${Math.round(orbitRate(fighter, radius, 0.8) / DEG)}°/turn`, `${Math.round(share * 100)}%`, `${Math.round((1 - share) * 100)}%`];
   })));
+}
+{
+  const scenarios = [
+    ["Approach / tail chase at fighter Vmax", 0, 5],
+    ["Head-on joust, fighter vs corvette at Vmax", 0, 8.5],
+    ["Fighter circling a corvette at top speed (3 HL)", 1.5, 0],
+    ["Fighter circling a slowed corvette (3 HL)", 3.84, 0],
+    ["Corvette sliding past a stationary target", 3.5, 0],
+    ["Close crossing at fighter Vmax", 5, 0],
+  ];
+  const classes = ["instant", "fast", "medium", "slow"];
+  out.push("\n## Relative motion (working bands, §2)\n");
+  out.push("Effective motion = (transverse + 0.25 × radial) × projectile multiplier; 0 up to 1.5, −2 to 2.25, −4 to 3.0, −6 to 3.75 HL/turn, then −8. The penalty is symmetric: both ships in an exchange see the same relative motion.\n");
+  out.push(table(["Situation", "Transverse / radial", ...classes.map((c) => c[0].toUpperCase() + c.slice(1))], scenarios.map(([label, transverse, radial]) => [label, `${transverse} / ${radial}`, ...classes.map((projectileClass) => String(relativeMotionPenalty({ transverse, radial, projectileClass }).penalty))])));
 }
 if (args.sweep) {
   out.push("\n## Corvette sweep (Vmax 3.5, reverse 70% of main)\n");

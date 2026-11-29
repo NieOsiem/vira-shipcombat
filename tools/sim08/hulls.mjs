@@ -13,11 +13,11 @@ export const LEGACY = [
 ];
 
 /**
- * 0.8 working numbers after the simulator pass (DesignPlan0.8.md §3.4 / §3.8, rev 5). Rotation sits
- * in the decided ranges (corvette 180–200°/turn, fighter 280–320°/turn); the heavy is not tuned yet.
+ * 0.8 working numbers (DesignPlan0.8.md §3.4 / §3.8, rev 7). The heavy is the 90°/turn "brick": fighters
+ * can out-circle it, so it lives on broadsides and turrets.
  */
 export const CANDIDATES = [
-  hullV08({ id: "corvette-08", label: "Corvette 0.8", size: 1, vmax: 3.5, k: 0.8, reverseShare: 0.75, rotation: 190, hardEvasion: true }),
+  hullV08({ id: "corvette-08", label: "Corvette 0.8", size: 1, vmax: 3.5, k: 0.8, reverseShare: 0.75, rotation: 180, hardEvasion: true }),
   hullV08({ id: "fighter-08", label: "Fighter 0.8", size: 0.5, vmax: 5, k: 1.3, reverseShare: 0.75, rotation: 300, hardEvasion: true }),
-  hullV08({ id: "heavy-08", label: "Heavy 0.8 (untuned)", size: 1.5, vmax: 2.5, k: 0.4, reverseShare: 0.6, rotation: 150 }),
+  hullV08({ id: "heavy-08", label: "Heavy 0.8", size: 1.5, vmax: 2.5, k: 0.5, reverseShare: 0.75, rotation: 90 }),
 ];

@@ -147,7 +147,7 @@ function render() {
   document.getElementById("baseHead").textContent = base.label;
 
   const chips = [
-    [a.bestBrake.time <= 2 + 1e-9, `Stop from Vmax ${fmt(a.bestBrake.time)} turns (target ≤ 2)`],
+    [a.bestBrake.time <= 2 + 1e-9, `Stop from Vmax ${fmt(a.bestBrake.time)} turns (target ≤ 2; heavies exempt)`],
     [a.accel >= 1.25 - 1e-9, `0 → Vmax ${fmt(a.accel)} turns (non-fighter floor 1.25)`],
     [a.turnCap2 >= b.turnCap2 - 1e-9, `Steady turn at cap ${degf(a.turnCap2)} vs baseline ${degf(b.turnCap2)}`],
     [!a.flip.evasion, a.flip.evasion ? `A flip still leaves +${a.flip.evasion} AC evasion` : "A flip costs all evasion"],

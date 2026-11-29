@@ -413,3 +413,22 @@ export function orbitRate(hull, radius, budget = 1) {
   const omega = (-b + Math.sqrt(b * b + 4 * a * budget)) / (2 * a);
   return Math.min(omega, hull.vmax / radius);
 }
+
+/**
+ * Working relative-motion bands (DesignPlan0.8.md §2), in HL/turn of effective motion:
+ * upper edges for 0 / −2 / −4 / −6; anything faster is −8. Edges are 30/45/60/75% of fighter Vmax 5.
+ * The 0.7 formula is kept: (transverse + 0.25 · radial) × projectile multiplier (0.7 §9.3).
+ */
+export const RELATIVE_MOTION_BANDS = [
+  [1.5, 0],
+  [2.25, -2],
+  [3.0, -4],
+  [3.75, -6],
+];
+export const PROJECTILE_MULTIPLIERS = { instant: 0.5, fast: 0.75, medium: 1, slow: 1.25, verySlow: 1.5 };
+
+export function relativeMotionPenalty({ transverse, radial, projectileClass = "medium" }) {
+  const effective = (Math.abs(transverse) + 0.25 * Math.abs(radial)) * PROJECTILE_MULTIPLIERS[projectileClass];
+  for (const [edge, penalty] of RELATIVE_MOTION_BANDS) if (effective <= edge + 1e-9) return { effective, penalty };
+  return { effective, penalty: -8 };
+}
